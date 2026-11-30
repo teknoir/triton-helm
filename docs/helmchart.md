@@ -57,8 +57,10 @@ init time (the `CMD` runs when the init container starts):
 
 ```dockerfile
 FROM alpine:3.22
+ARG TARGETARCH
 RUN apk add --no-cache rsync
-COPY ./universal/rtdetr/ /model/rtdetr/   # {config.pbtxt, labels.txt, 1/model.onnx}
+COPY ./universal/rtdetr/ /model/rtdetr/              # {config.pbtxt, labels.txt, 1/model.onnx}
+COPY ./platform/${TARGETARCH}/rtdetr/ /model/rtdetr/  # parser .so (+ Jetson config on arm64)
 CMD ["sh", "-c", "mkdir -p /models/rtdetr && rsync --checksum --delete -r /model/rtdetr/ /models/rtdetr/"]
 ```
 
@@ -99,6 +101,23 @@ kubectl exec deploy/triton -- curl -s localhost:8000/v2/models/rtdetr/ready
 
 A failed model shows as `UNAVAILABLE` in `POST /v2/repository/index` and as
 `failed to load '<model>'` in the log.
+
+## 🤖 Jetson (Orin, JetPack 6)
+
+Same chart, another image. `tritonserver:24.08-py3-igpu` has no ONNX Runtime
+backend, so use the Triton inside DeepStream 7.1 (JetPack 6.2: CUDA 12.6,
+TensorRT 10.3, Triton 24.08, with `onnxruntime`):
+
+```yaml
+image:
+  repository: nvcr.io/nvidia/deepstream
+  tag: 7.1-triton-multiarch
+  pullPolicy: IfNotPresent
+```
+
+Model images with compiled files must be multi-arch, and `nvinferserver`
+clients on Jetson need `enable_cuda_buffer_sharing: false` (no CUDA IPC).
+Details: the chart README, "Jetson (Orin, JetPack 6)".
 
 ## 🎛️ Key Values
 
